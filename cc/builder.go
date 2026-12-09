@@ -47,13 +47,18 @@ var (
 	symbolsMapTool = pctx.HostTool("symbols_map")
 
 	// Rule to invoke gcc with given command, flags, and dependencies. Outputs a .d depfile.
-	cc = pctx.AndroidStaticRule("cc", blueprint.RuleParams{
-		Depfile:         "${out}.d",
-		Deps:            blueprint.DepsGCC,
-		Command:         "$relPwd ${config.CcWrapper}$ccCmd -c $cFlags -MD -MF ${out}.d -o $out $in$postCmd",
-		CommandDeps:     []string{"$ccCmd"},
-		SandboxDisabled: true,
-		Remote:          blueprint.RemoteEnabled,
+	cc = pctx.RuleFunc("cc", func(ctx android.PackageRuleContext) blueprint.RuleParams {
+		params := blueprint.RuleParams{
+			Depfile:         "${out}.d",
+			Deps:            blueprint.DepsGCC,
+			Command:         "$relPwd ${config.CcWrapper}$ccCmd -c $cFlags -MD -MF ${out}.d -o $out $in$postCmd",
+			CommandDeps:     []string{"$ccCmd"},
+			SandboxDisabled: true,
+		}
+		if !ctx.Config().IsEnvTrue("USE_CCACHE") {
+			params.Remote = blueprint.RemoteEnabled
+		}
+		return params
 	}, "ccCmd", "cFlags", "postCmd")
 
 	// Rule to invoke gcc with given command and flags, but no dependencies.
@@ -67,20 +72,23 @@ var (
 
 	// Rules to invoke ld to link binaries. Uses a .rsp file to list dependencies, as there may
 	// be many.
-	ld = pctx.AndroidStaticRule("ld",
-		blueprint.RuleParams{
+	ld = pctx.RuleFunc("ld", func(ctx android.PackageRuleContext) blueprint.RuleParams {
+		params := blueprint.RuleParams{
 			Command: "$ldCmd ${crtBegin} @${out}.rsp " +
 				"${crtEnd} -o ${out} ${ldFlags} ${extraLibFlags}",
 			CommandDeps:    []string{"$ldCmd"},
 			Rspfile:        "${out}.rsp",
 			RspfileContent: "${in} ${libFlags}",
 			// clang -Wl,--out-implib doesn't update its output file if it hasn't changed.
-			Restat:         true,
-			Remote:         blueprint.RemoteEnabled,
-			RemotePlatform: blueprint.RemotePlatformJava16,
-			RemoteTimeout:  30,
-		},
-		"ldCmd", "crtBegin", "libFlags", "crtEnd", "ldFlags", "extraLibFlags")
+			Restat: true,
+		}
+		if !ctx.Config().IsEnvTrue("USE_CCACHE") {
+			params.Remote = blueprint.RemoteEnabled
+			params.RemotePlatform = blueprint.RemotePlatformJava16
+			params.RemoteTimeout = 30
+		}
+		return params
+	}, "ldCmd", "crtBegin", "libFlags", "crtEnd", "ldFlags", "extraLibFlags")
 
 	// Rules for .o files to combine to other .o files, using ld partial linking.
 	partialLd = pctx.AndroidStaticRule("partialLd",
