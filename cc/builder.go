@@ -72,23 +72,20 @@ var (
 
 	// Rules to invoke ld to link binaries. Uses a .rsp file to list dependencies, as there may
 	// be many.
-	ld = pctx.RuleFunc("ld", func(ctx android.PackageRuleContext) blueprint.RuleParams {
-		params := blueprint.RuleParams{
+	ld = pctx.AndroidStaticRule("ld",
+		blueprint.RuleParams{
 			Command: "$ldCmd ${crtBegin} @${out}.rsp " +
 				"${crtEnd} -o ${out} ${ldFlags} ${extraLibFlags}",
 			CommandDeps:    []string{"$ldCmd"},
 			Rspfile:        "${out}.rsp",
 			RspfileContent: "${in} ${libFlags}",
 			// clang -Wl,--out-implib doesn't update its output file if it hasn't changed.
-			Restat: true,
-		}
-		if !ctx.Config().IsEnvTrue("USE_CCACHE") {
-			params.Remote = blueprint.RemoteEnabled
-			params.RemotePlatform = blueprint.RemotePlatformJava16
-			params.RemoteTimeout = 30
-		}
-		return params
-	}, "ldCmd", "crtBegin", "libFlags", "crtEnd", "ldFlags", "extraLibFlags")
+			Restat:         true,
+			Remote:         blueprint.RemoteEnabled,
+			RemotePlatform: blueprint.RemotePlatformJava16,
+			RemoteTimeout:  30,
+		},
+		"ldCmd", "crtBegin", "libFlags", "crtEnd", "ldFlags", "extraLibFlags")
 
 	// Rules for .o files to combine to other .o files, using ld partial linking.
 	partialLd = pctx.AndroidStaticRule("partialLd",
